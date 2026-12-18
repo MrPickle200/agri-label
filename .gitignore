@@ -10,8 +10,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Raw input images & exported labels/caches
-input_images/
+# Exported labels & caches
 output_labels/
 
 # OS & Editor files
