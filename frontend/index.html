@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriLabel (v0.1.2) - Local Weed Labeling Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <div class="brand-badge" title="AgriLabel">&lt;/&gt;</div>
+        <div class="brand-text">
+          <h1>AgriLabel (v0.1.2) - Local Weed Labeling Platform</h1>
+          <p id="headerSubtitle" class="header-subtitle">
+            Current File: No image loaded (0 weeds detected) - [Laser Weeding Mode]
+          </p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnRefreshFolder" class="btn btn-header" data-help="Quét lại thư mục input_images/ để cập nhật danh sách ảnh mới.">
+          <span class="icon">&#128193;</span> Open Folder
+        </button>
+        <label class="btn btn-header" data-help="Tải ảnh (.jpg, .png, .webp, .heic) từ máy tính vào thư mục input_images/.">
+          <span class="icon">&#8681;</span> Import Images
+          <input id="fileUploadInput" type="file" accept=".jpg,.jpeg,.png,.webp,.heic" multiple hidden />
+        </label>
+        <button id="btnThemeToggle" class="btn btn-header" data-help="Chuyển đổi giao diện Sáng (Light Mode) và Tối (Dark Mode).">
+          <span class="icon">&#9788;</span> <span id="themeToggleLabel">Dark Mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left: Main Image Canvas -->
+      <section class="canvas-panel card">
+        <div class="panel-header-row">
+          <h2 class="panel-title">Image Canvas</h2>
+          <span id="canvasHint" class="canvas-hint">Scroll: Zoom &bull; Space+Drag / Middle-Click: Pan &bull; V/B/P/L: Tools</span>
+        </div>
+
+        <div class="canvas-viewport" id="canvasViewport">
+          <!-- Floating Toolbar -->
+          <div class="canvas-toolbar">
+            <button id="btnZoomReset" class="tb-btn" data-help="Đưa mức thu phóng và vị trí ảnh về vừa khít khung nhìn.">
+              &#128269; <span id="zoomLabel">Zoom 100%</span>
+            </button>
+            <button id="btnPanTool" class="tb-btn" data-help="Bật/tắt chế độ kéo di chuyển vùng nhìn ảnh (hoặc giữ phím Space + kéo chuột).">
+              &#9995; Pan
+            </button>
+            <div class="tb-divider"></div>
+            <label class="tb-toggle" data-help="Hiện hoặc ẩn các khung chữ nhật (Bounding Box) và icon khóa trên ảnh.">
+              <input type="checkbox" id="chkToggleBoxes" checked />
+              <span>Toggle Boxes</span>
+            </label>
+            <label class="tb-toggle" data-help="Hiện hoặc ẩn lớp phủ vùng phân đoạn (Polygon Mask) của cỏ dại.">
+              <input type="checkbox" id="chkToggleMasks" checked />
+              <span>Toggle Masks</span>
+            </label>
+            <label class="tb-toggle" data-help="Hiện hoặc ẩn điểm tâm bắn laser (+) màu đỏ trên từng đối tượng.">
+              <input type="checkbox" id="chkToggleLasers" checked />
+              <span>Toggle Laser Targets</span>
+            </label>
+            <div class="tb-divider"></div>
+            <label class="tb-opacity" data-help="Điều chỉnh độ trong suốt của lớp phủ Mask (0% - 100%).">
+              <span>Opacity <span id="opacityValueLabel">55%</span></span>
+              <input type="range" id="sliderOpacity" min="0" max="100" value="55" />
+            </label>
+          </div>
+
+          <!-- Empty State -->
+          <div id="emptyCanvasState" class="empty-canvas-state">
+            <p>No images found in <code>input_images/</code>.</p>
+            <p>Place <code>.jpg</code>, <code>.png</code>, <code>.webp</code>, or <code>.heic</code> files in <code>input_images/</code> or click <strong>Import Images</strong>.</p>
+          </div>
+
+          <!-- Interactive Canvas -->
+          <canvas id="annotationCanvas"></canvas>
+
+          <!-- SAM Point Prompt Action Bar (shown when SAM points exist) -->
+          <div id="samPromptBar" class="sam-prompt-bar hidden">
+            <span id="samPromptInfo">SAM Points: 0 (+ / -)</span>
+            <button id="btnSamAccept" class="btn btn-primary btn-xs">Accept Mask (Enter)</button>
+            <button id="btnSamClear" class="btn btn-xs">Clear (Esc)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Sidebar with Collapsible Sections -->
+      <aside class="sidebar">
+        <!-- 1. RUNNING ON -->
+        <section class="card sidebar-card collapsed">
+          <h3 class="section-title"><span>RUNNING ON</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <div class="status-grid">
+              <div class="status-line"><strong>Device:</strong> <span id="statDevice">Detecting...</span></div>
+              <div class="status-line"><strong>Status:</strong> <span id="statStatus">Ready (Idle)</span></div>
+              <div class="status-line"><strong>VRAM:</strong> <span id="statVram">-- / -- GB</span></div>
+              <div class="status-line"><strong>Latency:</strong> <span id="statLatency">-- ms (OWLv2) + -- ms (SAM 2)</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. FOCUS REGION -->
+        <section class="card sidebar-card">
+          <h3 class="section-title"><span>FOCUS REGION (224&times;224)</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <label class="checkbox-row" style="margin-top:0; margin-bottom:8px;" data-help="Chỉ chạy nhận diện AI và xuất dữ liệu YOLO trong vùng Focus ở giữa ảnh; vùng xung quanh sẽ được làm mờ.">
+              <input type="checkbox" id="chkFocusEnabled" checked />
+              <span>Enable Focus Crop (Predict &amp; Export only)</span>
+            </label>
+            <div class="focus-dims-row">
+              <label data-help="Chiều rộng (pixel) của vùng Focus.">W: <input type="number" id="inputFocusW" class="text-input focus-num" value="224" min="32" max="4096" step="8" /></label>
+              <label data-help="Chiều cao (pixel) của vùng Focus.">H: <input type="number" id="inputFocusH" class="text-input focus-num" value="224" min="32" max="4096" step="8" /></label>
+              <button id="btnFocusCenter" class="btn btn-sm" data-help="Đặt lại vùng Focus vào chính giữa ảnh.">Center</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. MODEL (OWLv2 + SAM 2) -->
+        <section class="card sidebar-card">
+          <h3 class="section-title"><span>MODEL (OWLv2 + SAM 2)</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <div class="model-prompt-row">
+              <input type="text" id="inputTextPrompt" class="text-input" value="weed, grass, wild vegetation" placeholder="weed, grass, wild vegetation" data-help="Từ khóa mô tả đối tượng cần nhận diện (cách nhau bởi dấu phẩy), ví dụ: weed, grass." />
+              <button id="btnRunPredict" class="btn btn-primary" data-help="Chạy mô hình OWLv2 Large để tìm khung box và SAM 2 để tách viền polygon tự động.">Run Predict</button>
+            </div>
+
+            <div class="slider-group" data-help="Ngưỡng tin cậy tối thiểu để giữ lại Bounding Box (thấp hơn sẽ bắt nhiều hơn nhưng dễ nhiễu).">
+              <div class="slider-label">
+                <span>Box Threshold: <strong id="valBoxThresh">0.18</strong></span>
+              </div>
+              <input type="range" id="sliderBoxThresh" min="0.05" max="0.90" step="0.01" value="0.18" />
+            </div>
+
+            <div class="slider-group" data-help="Ngưỡng khớp từ khóa văn bản (Text Prompt) với vùng ảnh phát hiện được.">
+              <div class="slider-label">
+                <span>Text Threshold: <strong id="valTextThresh">0.15</strong></span>
+              </div>
+              <input type="range" id="sliderTextThresh" min="0.05" max="0.90" step="0.01" value="0.15" />
+            </div>
+
+            <div class="slider-group" data-help="Ngưỡng Non-Maximum Suppression để loại bỏ các khung box bị chồng lấn trùng lặp.">
+              <div class="slider-label">
+                <span>NMS IoU: <strong id="valNmsIou">0.45</strong></span>
+              </div>
+              <input type="range" id="sliderNmsIou" min="0.05" max="0.95" step="0.01" value="0.45" />
+            </div>
+
+            <div class="slider-group" data-help="Lọc bỏ các khung box quá nhỏ có diện tích (pixel²) dưới ngưỡng này.">
+              <div class="slider-label">
+                <span>Min Area Filter: <strong id="valMinArea">40 px</strong></span>
+              </div>
+              <input type="range" id="sliderMinArea" min="0" max="2000" step="10" value="40" />
+            </div>
+
+            <label class="checkbox-row" data-help="Tự động chạy Run Predict ngay khi mở một ảnh chưa có nhãn.">
+              <input type="checkbox" id="chkAutoRun" />
+              <span>Auto-Run on Image Load</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 4. SHAPE & ANNOTATION TOOLS -->
+        <section class="card sidebar-card collapsed">
+          <h3 class="section-title"><span>SHAPE &amp; ANNOTATION TOOLS</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <div class="tool-list">
+              <button class="tool-btn active" data-tool="select" data-help="Chọn, kéo di chuyển box/đỉnh polygon, click đúp lên cạnh để thêm đỉnh, chuột phải vào đỉnh để xóa, hoặc bấm icon ổ khóa để khóa box.">Select / Edit Polygon (V)</button>
+              <button class="tool-btn" data-tool="bbox" data-help="Kéo chuột để vẽ khung Bounding Box mới; SAM 2 sẽ tự động tách mask bên trong khung.">Bounding Box (B)</button>
+              <button class="tool-btn" data-tool="polygon" data-help="Click từng điểm để vẽ đa giác (Polygon) thủ công; click đúp hoặc bấm Enter để khép kín hình.">Manual Polygon (P)</button>
+              <button class="tool-btn" data-tool="sam_point" data-help="Click chuột trái (+) để chọn vùng muốn lấy, chuột phải (-) để loại trừ vùng không muốn; bấm Enter để chấp nhận mask.">SAM Point Prompt (+/-)</button>
+              <button class="tool-btn" data-tool="laser" data-help="Click để đặt hoặc di chuyển điểm tâm bắn laser (+) cho đối tượng đang chọn.">Laser Target Point (L)</button>
+              <button id="btnDeleteShape" class="tool-btn tool-btn-danger" data-help="Xóa đối tượng đang được chọn (không xóa được nếu box đang khóa). Dùng Ctrl+Z để hoàn tác.">Delete (Del)</button>
+            </div>
+
+            <div class="class-selector-row">
+              <span class="sub-label">Active Class:</span>
+              <div id="classButtons" class="class-buttons" data-help="Chọn nhãn lớp mặc định cho hình mới hoặc đổi nhãn cho hình đang chọn."></div>
+            </div>
+
+            <div class="poly-helpers">
+              <span class="sub-label">Polygon Vertex Editing:</span>
+              <div class="poly-helper-btns">
+                <button id="btnSmoothPoly" class="btn btn-sm" data-help="Làm mượt các góc cạnh của polygon đang chọn (thuật toán Chaikin).">Smooth Polygon</button>
+                <button id="btnSimplifyPoly" class="btn btn-sm" data-help="Giảm bớt số lượng đỉnh thừa của polygon đang chọn (thuật toán RDP).">Simplify (RDP)</button>
+                <button id="btnClosePoly" class="btn btn-sm" data-help="Khép kín và hoàn tất đa giác đang vẽ ở chế độ Manual Polygon.">Close Shape</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. PROGRESS -->
+        <section class="card sidebar-card collapsed">
+          <h3 class="section-title"><span>PROGRESS</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <div class="progress-summary">
+              <span id="progressText">Current Batch: 0 / 0 Images (0%)</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressBarFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="nav-row">
+              <button id="btnPrevImage" class="btn btn-sm" data-help="Chuyển về ảnh trước đó trong danh sách.">&lt; Prev</button>
+              <button id="btnNextImage" class="btn btn-sm" data-help="Chuyển sang ảnh tiếp theo trong danh sách.">Next &gt;</button>
+            </div>
+            <div id="imageList" class="image-list"></div>
+          </div>
+        </section>
+
+        <!-- 6. SAVE & EXPORT -->
+        <section class="card sidebar-card collapsed">
+          <h3 class="section-title"><span>SAVE &amp; EXPORT</span><span class="chevron">&#9662;</span></h3>
+          <div class="section-body">
+            <div class="autosave-row" data-help="Tự động lưu nhãn và xuất file YOLO .txt vào output_labels/ mỗi khi bạn chỉnh sửa hoặc chuyển ảnh.">
+              <span id="autoSaveLabel">Auto-Save: ON (output_labels/)</span>
+              <label class="switch">
+                <input type="checkbox" id="chkAutoSave" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="format-row" data-help="Chọn định dạng xuất YOLO: Polygon Segmentation hoặc Bounding Box.">
+              <label for="selectExportFormat">Format:</label>
+              <select id="selectExportFormat" class="select-input">
+                <option value="yolo_segment">YOLO Segment (Polygon .txt)</option>
+                <option value="yolo_bbox">YOLO BBox (.txt)</option>
+              </select>
+            </div>
+
+            <div class="export-actions">
+              <button id="btnSaveNow" class="btn btn-sm" data-help="Lưu thủ công nhãn của ảnh hiện tại và xuất file YOLO .txt vào output_labels/.">Save (Ctrl+S)</button>
+              <button id="btnExportDataset" class="btn btn-sm btn-primary" data-help="Xuất toàn bộ dữ liệu đã gán nhãn kèm file focus_regions.json và classes.txt vào output_labels/.">Export Dataset (YOLO)</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Hover Explanation Tooltip -->
+  <div id="helpTooltip" class="help-tooltip hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

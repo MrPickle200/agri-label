@@ -1,0 +1,19 @@
+# Core Web Framework
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+pydantic>=2.9.0
+
+# Image Processing & HEIC Support
+pillow>=10.4.0
+pillow-heif>=0.18.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+
+# AI / Deep Learning (Install PyTorch with CUDA separately if needed)
+torch>=2.5.0
+torchvision>=0.20.0
+transformers>=4.48.0
+accelerate>=0.34.0
+huggingface-hub>=0.25.0
+timm>=1.0.9
